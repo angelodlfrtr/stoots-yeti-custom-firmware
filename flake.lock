@@ -1,0 +1,49 @@
+{
+  "nodes": {
+    "microchip": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1784274504,
+        "narHash": "sha256-UmtPpsZlOPrgQwG31Z6d+HLuacFl7o/uH2XSJsfqhvk=",
+        "owner": "angelodlfrtr",
+        "repo": "nix-microchip",
+        "rev": "f9d8c022a0b228d979d45cc934caa06261cd3783",
+        "type": "github"
+      },
+      "original": {
+        "owner": "angelodlfrtr",
+        "ref": "xc8",
+        "repo": "nix-microchip",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1790635395,
+        "narHash": "sha256-bNyvoIyOCu7lzoCpWKWGIsHpTtERUWzqYWFPlN++WTw=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "7fc6f2c20af09cdcaf48b92ec3121860139ec668",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "microchip": "microchip",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
