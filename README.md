@@ -26,7 +26,7 @@ Battery sensing uses **no pin at all**: the PIC runs directly off the single Li-
 - **Off → hidden mode**: long press (≥ 1 s). Entry plays the battery test: 1–4 red flashes for 25/50/75/100 % charge.
 - **On** (both modes): **1 click = level up, 2 rapid clicks = level down**, cyclic both ways; **3 rapid clicks = battery gauge** (1–4 red flashes, as at battery insertion). The action executes ~0.5 s after the last click (the multi-click window). In simple mode the white drops to the lowest flood level while the gauge plays, so the red flashes show in the beam; the reading is taken under the current load, so a bright level reads slightly lower than the same cell at rest. A click cuts the gauge short. Long press = off, confirmed by a red flash played 2 s after everything goes dark ("really off now").
 - **Simple mode levels**: ~50 → 200 → 400 → 800 → 1400 lm (wide angle) → spot.
-- **Hidden mode levels**: steady red 10 lm → red spot 100 lm → faint white (single wide-angle LED, 15 mA measured → ~12 days on a charge; it fades with the battery, down to ~2 mA at 2.94 V — barely usable but still light, a last resort that lasts days on a nearly empty cell) → a second, brighter white on the same single LED (6.7 mA measured at 3.76 V → ~4 weeks on a charge) → blinking red.
+- **Hidden mode levels**: steady red 10 lm → red spot 100 lm → faint white (single wide-angle LED, ~2 mA measured at 3.93 V → ~3 months on a charge; barely usable at 2.94 V but still light, the last-resort level) → a second, brighter white on the same single LED (~8 mA measured at 3.93 V → ~3 weeks on a charge) → blinking red.
 - **Low battery**: red flash every 2 s (simple mode); every 10 s once in survival mode, so "low" and "critical" are told apart at a glance.
 - All lighting transitions are ramped (~0.25 s full scale, cross-fade between beams); red signaling is intentionally instantaneous and discreet (`BLIP_DUTY`), except the blinking-red level which is a full-power beacon.
 - When off and idle the PIC deep-sleeps (about 1.3–1.4 µA measured for the whole lamp), woken by the button.
@@ -50,8 +50,8 @@ as a safety margin. Plan on ~10 % less again in a cold cave.
 | State | Avg draw | Runtime |
 |-------|----------|---------|
 | Off (deep sleep) | 1.3–1.4 µA | years — the cell's self-discharge dominates |
-| Hidden faint white (~10 lm) | 15 mA | ~12 days |
-| Hidden second white | 6.7 mA (at 3.76 V, December 2026) | ~4 weeks |
+| Hidden faint white | ~2 mA (at 3.93 V, December 2026) | ~3 months |
+| Hidden second white | ~8 mA (at 3.93 V, December 2026; 6.7 mA at 3.76 V) | ~3 weeks |
 | Level 1 (~50 lm) | 37 mA | ~5 days |
 | Level 2 (~200 lm) | 244 mA | ~18 h |
 | Level 3 (~400 lm) | 500 mA | ~9 h |

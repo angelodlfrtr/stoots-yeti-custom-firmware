@@ -37,7 +37,7 @@
  *           long press  = turn off (confirmed by a red flash)
  *   - simple mode : 50 lm -> 200 -> 400 -> 800 -> 1400 -> SPOT
  *   - hidden mode : red 10 lm -> red spot 100 lm -> faint white
- *                   -> white ~7 mA -> blinking red
+ *                   -> white ~8 mA -> blinking red
  *   - battery insertion (when calibrated): battery gauge, 1 to 4 red flashes
  *   - low battery (when calibrated): red flash every 2 s in simple mode,
  *     every 10 s once in survival mode
@@ -187,23 +187,23 @@ static const uint8_t SIMPLE_FLOOD[] = { 36, 82, 118, 176, 255 };
 #define SIMPLE_SPOT_IDX (NB_SIMPLE - 1)
 
 // Hidden mode: steady red ~10 lm, red spot 100 lm, faint white, a second
-// white (~7 mA), blink.
+// white (~8 mA), blink.
 static const uint8_t CACHE_RED[] = { 26, 255 };
 #define NB_CACHE        5
-#define CACHE_WHITE_IDX 2       // faint white ~10 lm on the single RA4 LED
-                                // only (flood_single): lowest possible white
-                                // consumption, 15 mA measured incl. the PIC
-                                // (PPK2) -> ~12 days on the 4900 mAh 21700
+#define CACHE_WHITE_IDX 2       // faint white on the single RA4 LED only
+                                // (flood_single): lowest possible white
+                                // consumption, ~2 mA for the whole lamp
+                                // (bench, 2026-12: 2 mA at 3.93 V and at
+                                // 2.94 V alike) ->
+                                // ~3 months on the 4900 mAh 21700. An older
+                                // 15 mA figure did not match this build.
 #define CACHE_WHITE_DUTY 12     // dialed by eye ON BATTERY: 2 and 5 showed
-                                // pitch black (LED/driver threshold)
-                                // Not compensated, so it fades with the
-                                // battery: ~2 mA at 2.94 V (bench, 2026-12),
-                                // barely usable but still light — a last-
-                                // resort level that lasts days on a nearly
-                                // empty cell. Deliberately left that way.
+                                // pitch black (LED/driver threshold).
+                                // Not compensated. Barely usable at 2.94 V
+                                // but still light: the last-resort level.
 #define CACHE_WHITE2_IDX 3      // second white, still on the single RA4 LED
-#define CACHE_WHITE2_DUTY 33    // 6.71 mA at 3.76 V for the whole lamp (bench,
-                                // 2026-12; target was ~8 mA, kept as is).
+#define CACHE_WHITE2_DUTY 33    // ~8 mA at 3.93 V for the whole lamp (2026-12;
+                                // 6.71 mA at 3.76 V).
                                 // About 1.5 mA per duty count around here.
                                 // Goes through comp_duty like simple level
                                 // 1 (36)
