@@ -435,9 +435,12 @@ static uint8_t batt_sample(void)
 static uint8_t comp_duty(uint8_t d)
 {
 #if BATT_CAL
-    if (d < 252)                // additive part (0 below nominal); the guard
+    if (d < 224)                // additive part (0 below nominal); the guard
         d += comp_add;          // keeps near-full duties from wrapping —
-                                // they have nothing left to gain anyway
+                                // they have nothing left to gain anyway.
+                                // 224 = 256 - 32, the worst-case comp_add
+                                // on an ADC misread (normally <= 4): a
+                                // guard of 252 let 224..251 wrap to dark
     if (d < 64)                 // low duty below nominal: leave alone
         return d;
     uint16_t v = ((uint16_t)d * comp64) >> 6;   // high duty: classical
