@@ -129,19 +129,26 @@
 
 // Thermal protection (when BATT_CAL): the PIC's internal temperature sensor
 // is read at every battery measurement. RELATIVE measurement normalized by
-// VBAT: the "cold" reference is self-learned and converges toward the
-// coldest state ever observed (so screwing the battery onto a hot lamp
-// self-corrects at the next cooldown). Once the die has gained ~+50 degC,
-// the white channels are capped at DERATE_DUTY (hysteresis ~+25 degC).
-// Definitive fix: read ts_a0/ts_m0 with the debugger, lamp cold at ~20 degC,
-// and hard-code them below (0 = self-learning).
+// VBAT against a "cold" reference. Once the die has gained ~+50 degC, the
+// white channels are capped at DERATE_DUTY (hysteresis ~+25 degC).
+// The reference is hard-coded below, captured per chip with calibration.hex
+// (TESTING.md phase 3), lamp cold at ~20 degC — immune to a hot battery
+// insertion. It is strictly per-die: NEVER reuse these values on another
+// lamp, capture its own.
+// Setting both to 0 selects the self-learning fallback instead (reference
+// converges toward the coldest state ever observed), but that code costs
+// ~22 words more and NO LONGER FITS next to the full feature set (21 words
+// over on the 12F1501): it only builds if a feature is removed, hence the
+// #error below.
 #define TS_REF_A0       84      // hard-coded cold reference (a = 255 - ts/4):
                                 // bench-captured 2026-07, lamp at ~20 degC
 #define TS_REF_M0       71      // battery reading / 4 at capture time
-                                // (3.70 V -> ADC 287 -> 71). Chip-specific:
-                                // set both back to 0 on another lamp
-                                // (self-learning takes over)
+                                // (3.70 V -> ADC 287 -> 71)
 #define DERATE_DUTY     100     // duty cap while overheating (~40%)
+
+#if BATT_CAL && !(TS_REF_A0 && TS_REF_M0)
+#error TS_REF_A0/M0 must be captured for this chip (calibration.hex, TESTING.md phase 3): the self-learning fallback overflows flash by ~21 words. Remove this #error only after freeing that space.
+#endif
 
 // Button: press = low level (internal pull-up + button to GND)
 #define BUTTON_PRESSED()    (PORTAbits.RA3 == 0)

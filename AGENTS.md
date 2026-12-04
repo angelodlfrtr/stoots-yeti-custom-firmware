@@ -49,7 +49,7 @@ Single 1 ms tick (Timer2 ISR sets a `__bit` flag; main loop runs the tasks): `bu
 
 - All brightness changes go through `duty_tgt[]` and are ramped by `ramp_update` (1 duty step/ms, cross-fades included). Red **signaling** (blink, battery-test flashes, off-confirmation, low-batt warning) intentionally bypasses the ramp via `pwm_force`; `red_signals_update` arbitrates those by priority and resets its shared timer on signal change.
 - Levels are tables (`SIMPLE_LVL`, `CACHE_LVL`); the spot is just the last "simple" level, the blinking red is the last "caché" level (`CACHE_BLINK_IDX`).
-- Thermal protection (`temp_check`) uses the PIC's uncalibrated internal temperature indicator, normalized against VBAT by cross-multiplication. The cold reference self-learns toward the coldest state ever observed (heals a hot battery-insertion); `TS_REF_A0/M0` defines can hard-code it after bench calibration.
+- Thermal protection (`temp_check`) uses the PIC's uncalibrated internal temperature indicator, normalized against VBAT by cross-multiplication. The cold reference is hard-coded per chip in `TS_REF_A0/M0` (captured with `calibration.hex`). Setting both to 0 selects a self-learning fallback that costs ~22 words more and **does not fit** (21 over): an `#error` guards it, so do not point users at it.
 
 ## Calibration status (July 2026: done, values in main.c)
 

@@ -17,7 +17,7 @@ Custom replacement firmware for the [Stoots Yeti](https://stootsconcept.fr) cavi
 | RA4 | 3rd wide-angle LED (PWM3, direct drive) |
 | RA5 | Spot LED via ST LED2000 current-regulated driver (PWM4) |
 
-Battery sensing uses **no pin at all**: the PIC runs directly off the single Li-ion cell, and the ADC measures the internal 1.024 V fixed voltage reference (FVR) against VDD. The reading rises as the battery discharges. Temperature monitoring uses the PIC's internal temperature indicator, tracked relative to a self-learned cold reference and normalized by battery voltage.
+Battery sensing uses **no pin at all**: the PIC runs directly off the single Li-ion cell, and the ADC measures the internal 1.024 V fixed voltage reference (FVR) against VDD. The reading rises as the battery discharges. Temperature monitoring uses the PIC's internal temperature indicator, tracked relative to a cold reference captured once per chip and normalized by battery voltage.
 
 ## User interface
 
@@ -34,7 +34,7 @@ Battery sensing uses **no pin at all**: the PIC runs directly off the single Li-
 ## Features
 
 - **Constant-brightness regulation**, fitted to bench measurements rather than a 1/VBAT model (this drive stage swallows the head of every PWM pulse, less so as the voltage falls, so the low levels are naturally self-compensating below nominal): below 3.7 V the upper levels get a multiplicative duty boost while low duties are left alone; above 3.7 V all levels get a small additive boost (+4 duty at 4.2 V, tapering to 0) that cancels the fresh-cell dimming. Verified flat at level 1: ~35 mA at 4.2, 3.7 and 3.3 V. The spot is not compensated — the LED2000 regulates its own LED current.
-- **Thermal derating**: if the die temperature rises ~50 °C above the cold reference, white channels are capped at ~40 % duty (25 °C hysteresis). The cold reference self-learns toward the coldest state ever seen, so screwing a battery onto a hot lamp self-corrects; it can also be hard-coded after a one-point calibration (`TS_REF_A0/M0`).
+- **Thermal derating**: if the die temperature rises ~50 °C above the cold reference, white channels are capped at ~40 % duty (25 °C hysteresis). The cold reference is hard-coded per chip after a one-point calibration (`TS_REF_A0/M0`), so screwing a battery onto a hot lamp cannot skew it. A self-learning fallback exists in the source but no longer fits in flash alongside the other features.
 - **Survival mode**: below ~3.0 V every simple-mode level (the spot included) becomes the lowest flood level, and the hidden-mode red spot drops to the steady red — protects unprotected cells from deep discharge while never leaving you in the dark. It stays latched while the lamp is on; it is released when the lamp, turned off, reads a healthy battery (≥ ~3.65 V unloaded), so a quick battery swap or an off/on on a cell that merely sagged under load restores the full levels.
 - **Software watchdog** (2 s) while awake: a firmware hang resets the chip instead of freezing the lamp; disabled during sleep to preserve the ~0.3 µA standby draw.
 - **Spot color stability**: the spot runs at 78 % duty, not 100 %. At full duty on a charged cell the LED2000 has no voltage headroom left (dropout): the LED current is resistive-limited and climbs as the junction heats, fading the beam from yellow to grey within seconds. The cap sheds ~20 % power for only ~8 % light and keeps the color stable (bench-verified, reproducible on every spot cycle).
@@ -102,7 +102,7 @@ The chip has 1024 instruction words and 64 bytes of RAM; the code deliberately a
 2. `SIMPLE_LVL` duties re-derived from measured current at 3.7 V (the drive stage swallows short pulses, so current vs duty is strongly sub-linear at low duty) and approved by eye.
 3. Thermal cold reference hard-coded (`TS_REF_A0/M0 = 84/71`, captured with `calibration.hex` at ~20 °C — no debugger needed).
 
-These values are chip/lamp-specific; for another lamp, see the note at the end of `TESTING.md` (duty tables transfer, thresholds and thermal reference do not — set `TS_REF_*` back to 0 for self-learning).
+These values are chip/lamp-specific; for another lamp, see the note at the end of `TESTING.md` (duty tables transfer, thresholds and thermal reference do not — capture that lamp's own `TS_REF_*` with `calibration.hex`; the self-learning fallback no longer fits in flash).
 
 ## Possible improvements
 

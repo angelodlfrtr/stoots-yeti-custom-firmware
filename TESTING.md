@@ -83,10 +83,15 @@ slow flashes, zero = one short flicker, 1 s between digits.
 
 ## Reusing calibration on another lamp
 
-- `SIMPLE_LVL` / `CACHE_LVL` duty tables: board-level property → **reusable**
+- `SIMPLE_FLOOD` / `CACHE_RED` duty tables: board-level property → **reusable**
   as-is on any lamp of the same model.
 - `BATT_ADC_*` thresholds: the measured correction compensates THIS chip's
   FVR tolerance (±4 %) → on another lamp the theoretical defaults work
   (±0.15 V accuracy); redo phase 3 (~10 min) for full accuracy.
 - `TS_REF_A0/M0`: strictly per-die (uncalibrated temperature indicator) →
-  **never transferable**; leave at 0 so self-learning takes over.
+  **never transferable**. Capture the lamp's own pair with `calibration.hex`
+  (phase 3, step 3 — a few minutes, lamp cold at ~20 °C) and hard-code it.
+  Setting both to 0 used to select a self-learning fallback, but that code
+  no longer fits in flash next to the full feature set (21 words over):
+  `main.c` now stops with an `#error` instead. It only builds if a feature
+  is removed first.
