@@ -20,12 +20,12 @@ There are no tests; verification = clean compile with no warnings + the memory s
 
 ## Hard resource constraints
 
-1024 words flash, 64 bytes RAM. The full build sits at ~90.3% flash / ~84% RAM at `-Os`. Existing code deliberately uses:
+1024 words flash, 64 bytes RAM. The full build sits at ~91.7% flash / ~84% RAM at `-Os`. Existing code deliberately uses:
 - 8-bit duty values (written to `PWMxDCH` only), never 16-bit
 - no division or modulo (XC8's div library alone overflows the flash) — reciprocal multiplies with compile-time constants (`COMP_K`), cross-multiplication instead of ratios (`temp_check`), compare-and-reset instead of `%`
 - `__bit` for global/static booleans (packed 8 per byte; **not allowed** for non-static locals)
 
-About 99 words are spare. That margin exists only because of `-Os`; there is no further compiler lever, so keep new code small.
+About 85 words are spare. That margin exists only because of `-Os`; there is no further compiler lever, so keep new code small.
 
 ## Hardware facts (measured/derived, do not "fix" without evidence)
 

@@ -425,6 +425,8 @@ static uint8_t batt_sample(void)
     if ((uint8_t)(raw - v4 + 1) > 2)    // i.e. |raw - v4| >= 2
         v4 = raw;
 
+    batt_low = (v4 > B4(BATT_ADC_LOW));
+
     // Survival mode needs CRIT_SAMPLES critical readings in a row (~3 s):
     // a single glitched sample must not dim the lamp for the rest of the
     // outing. Any non-critical reading restarts the count.

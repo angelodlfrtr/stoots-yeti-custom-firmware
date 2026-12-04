@@ -86,7 +86,7 @@ Two build variants, controlled by `BATT_CAL` in `main.c` (ships with 1 — the M
 | Variant | Contents | Flash | Required optimization |
 |---------|----------|-------|----------------------|
 | `BATT_CAL 0` | UI + ramps + sleep only | ~80 % | `-O0` OK |
-| `BATT_CAL 1` | + battery test, warning, regulation, thermal derating | ~90.3 % | **`-Os` mandatory** (overflows at `-O2`) |
+| `BATT_CAL 1` | + battery test, warning, regulation, thermal derating | ~91.7 % | **`-Os` mandatory** (overflows at `-O2`) |
 
 The chip has 1024 instruction words and 64 bytes of RAM; the code deliberately avoids division, uses 8-bit duty math and `__bit` booleans to fit.
 
@@ -107,7 +107,7 @@ These values are chip/lamp-specific; for another lamp, see the note at the end o
 ## Possible improvements
 
 Known, deliberately-unfixed imperfections, in rough priority order. The flash
-budget is tight: about **99 words spare** at `-Os`, so anything new must
+budget is tight: about **85 words spare** at `-Os`, so anything new must
 stay small.
 - **Loaded battery-box validation** (TESTING.md phase 5) is still open: the
   low-battery warning onset and the survival-mode latch have been exercised on
