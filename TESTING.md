@@ -64,8 +64,8 @@ slow flashes, zero = one short flicker, 1 s between digits.
 
 ## Phase 4 — Final firmware
 
-1. In MPLAB: Project Properties → XC8 Compiler → Optimizations → level **2**
-   (the calibrated build does not fit at -O0).
+1. In MPLAB: Project Properties → XC8 Compiler → Optimizations → level **s** (size)
+   (the calibrated build only fits at -Os; it overflows at -O2 and below).
 2. In `main.c`: set `BATT_CAL 1` (and the values from phase 3).
 3. `./build.sh` → verify both variants still fit → flash `yeti_full.hex`.
 4. Verify: battery gauge flashes at power-up; battery test on hidden-mode
@@ -96,7 +96,6 @@ slow flashes, zero = one short flicker, 1 s between digits.
 - `TS_REF_A0/M0`: strictly per-die (uncalibrated temperature indicator) →
   **never transferable**. Capture the lamp's own pair with `calibration.hex`
   (phase 3, step 3 — a few minutes, lamp cold at ~20 °C) and hard-code it.
-  Setting both to 0 used to select a self-learning fallback, but that code
-  no longer fits in flash next to the full feature set (21 words over):
-  `main.c` now stops with an `#error` instead. It only builds if a feature
-  is removed first.
+  Until that is done, set BOTH to 0: the firmware then self-learns the
+  reference (it converges toward the coldest state it has seen). The
+  captured pair is better — it cannot be skewed by a hot battery insertion.

@@ -110,7 +110,8 @@
 // Defaults computed from the formula (FVR is +/-4%; refine by comparing the
 // actual reading at a known voltage). BATT_CAL 0 disables the battery test,
 // the low-battery warning and the compensation.
-// WARNING: BATT_CAL 1 no longer fits at -O0; switch the project to -O2.
+// WARNING: BATT_CAL 1 only fits at -Os (size optimization, ~90 % of flash);
+// it overflows at -O2 and below. Set the MPLAB project to level "s".
 #define BATT_CAL        1
 // Bench-calibrated 2026-07 against multimeter voltages (3.26/3.70/4.16 V
 // -> ADC 322/287.5/253): k = ADC x V = 1055.3 (theory 1047.5, i.e. this
@@ -135,19 +136,18 @@
 // (TESTING.md phase 3), lamp cold at ~20 degC — immune to a hot battery
 // insertion. It is strictly per-die: NEVER reuse these values on another
 // lamp, capture its own.
-// Setting both to 0 selects the self-learning fallback instead (reference
-// converges toward the coldest state ever observed), but that code costs
-// ~22 words more and NO LONGER FITS next to the full feature set (21 words
-// over on the 12F1501): it only builds if a feature is removed, hence the
-// #error below.
+// Setting BOTH to 0 selects the self-learning fallback instead: the
+// reference converges toward the coldest state ever observed (a hot
+// battery insertion self-corrects at the next cooldown). ~16 words more;
+// fits at -Os, and build.sh compiles that variant too.
 #define TS_REF_A0       84      // hard-coded cold reference (a = 255 - ts/4):
                                 // bench-captured 2026-07, lamp at ~20 degC
 #define TS_REF_M0       71      // battery reading / 4 at capture time
                                 // (3.70 V -> ADC 287 -> 71)
 #define DERATE_DUTY     100     // duty cap while overheating (~40%)
 
-#if BATT_CAL && !(TS_REF_A0 && TS_REF_M0)
-#error TS_REF_A0/M0 must be captured for this chip (calibration.hex, TESTING.md phase 3): the self-learning fallback overflows flash by ~21 words. Remove this #error only after freeing that space.
+#if !TS_REF_A0 != !TS_REF_M0
+#error TS_REF_A0 and TS_REF_M0 go together: capture both (calibration.hex, TESTING.md phase 3) or set both to 0 for self-learning.
 #endif
 
 // Button: press = low level (internal pull-up + button to GND)
@@ -406,7 +406,22 @@ static void temp_check(uint8_t m)   // m = battery reading / 4
 // thermal protection. Reminder: the reading RISES as the voltage DROPS.
 static uint8_t batt_sample(void)
 {
-    uint8_t v4 = B4(adc_read_fvr());
+    // Hysteresis on the reading: a new value is adopted only if it differs
+    // from the held one by 2 steps or more. Without it, a battery sitting
+    // on the edge between two ADC steps (26 mV each) flips the reading at
+    // random from one 1 s sample to the next, and the compensation follows
+    // by one duty count — seen in the field as levels 1-2 twitching every
+    // second or two (one count is ~10-20 % of level 1's useful pulse, the
+    // drive stage swallowing the rest). Real discharge still gets through,
+    // at worst one step (26 mV) late. The thermal ratio takes the raw
+    // reading: it must match the temperature sample taken with it.
+    static uint8_t v4 = 0;      // held reading (0 = none yet: the first
+                                // sample is always adopted)
+    uint8_t raw = B4(adc_read_fvr());
+    temp_check(raw);
+    if ((uint8_t)(raw - v4 + 1) > 2)    // i.e. |raw - v4| >= 2
+        v4 = raw;
+
     batt_low = (v4 > B4(BATT_ADC_LOW));
     if (v4 > B4(BATT_ADC_CRIT))
         batt_crit = 1;          // latched while the lamp is on
@@ -439,8 +454,6 @@ static uint8_t batt_sample(void)
         c = 64;
     }
     comp64 = c;
-
-    temp_check(v4);
     return v4;
 }
 #endif

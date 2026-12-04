@@ -29,7 +29,7 @@
 
       mchp = microchip.packages.${system};
 
-      # Pinned: the flash budget (99.7 % at -O2) depends on this exact release.
+      # Pinned: the flash budget (~90 % at -Os) depends on this exact release.
       xc8 = mchp.xc8_4_00;
 
       # MPLAB X 6.30 with XC8 linked in, for flashing with a PICkit.

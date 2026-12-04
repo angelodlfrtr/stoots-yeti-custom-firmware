@@ -2,7 +2,7 @@
 # CLI build for all firmware variants, with flash/RAM usage report.
 # The normal build path is the MPLAB X IDE; this script exists because on
 # NixOS the MPLAB-bundled `make` only runs inside MPLAB's FHS wrapper, and
-# because the full BATT_CAL=1 build sits at ~99% of flash — always check
+# because the full BATT_CAL=1 build only fits with size optimization — always check
 # that both variants still fit after any change.
 #
 # Toolchain: `nix develop` (or direnv) puts xc8-cc on PATH and exports DFP;
@@ -57,11 +57,17 @@ compile() { # <label> <opt> <src> <hex>
 sed -E 's/(#define BATT_CAL[[:space:]]+)[01]/\10/' main.c >"$OUT/main_nocal.c"
 compile "main.c  BATT_CAL=0  -O0  -> $OUT/yeti.hex" 0 "$OUT/main_nocal.c" yeti.hex
 
-# 2. Full variant (BATT_CAL 1) — only fits at -O2
+# 2. Full variant (BATT_CAL 1) — needs -Os (overflows at -O2 and below)
 sed -E 's/(#define BATT_CAL[[:space:]]+)[01]/\11/' main.c >"$OUT/main_cal.c"
-compile "main.c  BATT_CAL=1  -O2  -> $OUT/yeti_full.hex" 2 "$OUT/main_cal.c" yeti_full.hex
+compile "main.c  BATT_CAL=1  -Os  -> $OUT/yeti_full.hex" s "$OUT/main_cal.c" yeti_full.hex
 
-# 3. Throwaway calibration firmware
+# 3. Full variant with the self-learning thermal reference (TS_REF_* = 0):
+#    what another lamp runs before its own reference is captured. Built
+#    only to prove it still fits; not meant to be flashed on this lamp.
+sed -E 's/(#define TS_REF_[AM]0[[:space:]]+)[0-9]+/\10/' "$OUT/main_cal.c" >"$OUT/main_learn.c"
+compile "main.c  self-learning  -Os  -> $OUT/yeti_learn.hex" s "$OUT/main_learn.c" yeti_learn.hex
+
+# 4. Throwaway calibration firmware
 compile "calibration.c       -O0  -> $OUT/calibration.hex" 0 calibration.c calibration.hex
 
 if [[ "$status" -ne 0 ]]; then

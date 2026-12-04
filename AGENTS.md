@@ -14,18 +14,18 @@ The normal build is through the MPLAB X IDE (open project → Build). On this Ni
 $XC8 -mcpu=12F1501 -mdfp=$DFP -std=c99 -O0 -Wall -ginhx32 -o /tmp/test.hex main.c
 ```
 
-**Always verify both variants after any change** — run `./build.sh`: it compiles the lite variant (`BATT_CAL` forced to 0, `-O0`), the full build (`BATT_CAL` forced to 1, `-O2`) and the throwaway `calibration.c` helper, reporting sizes and failing on any warning. `main.c` ships with `BATT_CAL 1` (bench-calibrated, the production firmware), which **only fits at `-O2`** — the MPLAB project must be set to optimization level 2 (Project Properties → XC8 Compiler → Optimizations). `calibration.c` is deliberately NOT in the MPLAB project. The bench protocol lives in `TESTING.md`.
+**Always verify all variants after any change** — run `./build.sh`: it compiles the lite variant (`BATT_CAL` forced to 0, `-O0`), the full build (`BATT_CAL` forced to 1, `-Os`) , the same with the self-learning thermal reference (`TS_REF_*` forced to 0) and the throwaway `calibration.c` helper, reporting sizes and failing on any warning. `main.c` ships with `BATT_CAL 1` (bench-calibrated, the production firmware), which **only fits at `-Os`** (it overflows at `-O2` since the December 2026 fixes; `-Os` works on the free XC8 4.00 licence) — the MPLAB project must be set to optimization level s (Project Properties → XC8 Compiler → Optimizations). `calibration.c` is deliberately NOT in the MPLAB project. The bench protocol lives in `TESTING.md`.
 
 There are no tests; verification = clean compile with no warnings + the memory summary staying under 100%.
 
 ## Hard resource constraints
 
-1024 words flash, 64 bytes RAM. The full build sits at ~99.9% flash / ~88% RAM. Existing code deliberately uses:
+1024 words flash, 64 bytes RAM. The full build sits at ~90.5% flash / ~83% RAM at `-Os`. Existing code deliberately uses:
 - 8-bit duty values (written to `PWMxDCH` only), never 16-bit
 - no division or modulo (XC8's div library alone overflows the flash) — reciprocal multiplies with compile-time constants (`COMP_K`), cross-multiplication instead of ratios (`temp_check`), compare-and-reset instead of `%`
 - `__bit` for global/static booleans (packed 8 per byte; **not allowed** for non-static locals)
 
-Any new feature must displace something or fit in the 1 spare word.
+About 97 words are spare. That margin exists only because of `-Os`; there is no further compiler lever, so keep new code small.
 
 ## Hardware facts (measured/derived, do not "fix" without evidence)
 
@@ -49,7 +49,7 @@ Single 1 ms tick (Timer2 ISR sets a `__bit` flag; main loop runs the tasks): `bu
 
 - All brightness changes go through `duty_tgt[]` and are ramped by `ramp_update` (1 duty step/ms, cross-fades included). Red **signaling** (blink, battery-test flashes, off-confirmation, low-batt warning) intentionally bypasses the ramp via `pwm_force`; `red_signals_update` arbitrates those by priority and resets its shared timer on signal change.
 - Levels are flattened 1-D tables (`SIMPLE_FLOOD` for the simple-mode flood duties, `CACHE_RED` for the hidden-mode red duties); the spot is just the last "simple" level, the blinking red is the last "caché" level (`CACHE_BLINK_IDX`).
-- Thermal protection (`temp_check`) uses the PIC's uncalibrated internal temperature indicator, normalized against VBAT by cross-multiplication. The cold reference is hard-coded per chip in `TS_REF_A0/M0` (captured with `calibration.hex`). Setting both to 0 selects a self-learning fallback that costs ~22 words more and **does not fit** (21 over): an `#error` guards it, so do not point users at it.
+- Thermal protection (`temp_check`) uses the PIC's uncalibrated internal temperature indicator, normalized against VBAT by cross-multiplication. The cold reference is hard-coded per chip in `TS_REF_A0/M0` (captured with `calibration.hex`). Setting both to 0 selects a self-learning fallback (~16 words more, fits at `-Os`; `build.sh` compiles it as a fourth variant so it cannot silently break).
 
 ## Calibration status (July 2026: done, values in main.c)
 
