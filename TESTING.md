@@ -68,7 +68,7 @@ slow flashes, zero = one short flicker, 1 s between digits.
 4. Verify: battery gauge flashes at power-up; battery test on hidden-mode
    entry; brightness stays constant as the supply is dialed down from 4.2 V
    to 3.3 V (compensation); survival mode engages below ~3.0 V and stays
-   latched until a power cycle.
+   latched until the lamp, turned off, reads ≥ ~3.65 V (or a power cycle).
 
 ## Phase 5 — Battery box validation (1× 21700)
 
@@ -79,7 +79,7 @@ slow flashes, zero = one short flicker, 1 s between digits.
    in when the block gets seriously hot (cap at ~40 % duty) and releases
    after cooling.
 3. Run the lamp down to the warning (red flash every 2 s) and into survival
-   mode (forced minimum level, latched until a battery swap) — verify both.
+   mode (lowest flood level at every simple level incl. the spot, latched while on; released by off/on only once the cell reads ≥ ~3.65 V unloaded) — verify both.
 
 ## Reusing calibration on another lamp
 

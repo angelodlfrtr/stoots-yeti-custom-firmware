@@ -39,8 +39,8 @@
  *                   -> blinking red
  *   - battery insertion (when calibrated): battery gauge, 1 to 4 red flashes
  *   - low battery (when calibrated): periodic red flash in simple mode
- *   - critical battery (when calibrated): survival mode, a few lumens only,
- *     latched until the battery is swapped
+ *   - critical battery (when calibrated): survival mode, lowest flood level
+ *     only, latched until a healthy battery is seen with the lamp off
  *   - off: SLEEP, woken by interrupt-on-change on the button
  *   - software watchdog (2 s) while awake: a hang resets instead of freezing
  *
@@ -118,9 +118,10 @@
 // on another lamp recompute k (or fall back to the theoretical defaults).
 #define BATT_ADC_NOM    285     // 3.7 V: levels are tuned at this voltage
 #define BATT_ADC_LOW    320     // 3.3 V: low-battery warning (adc > threshold)
-#define BATT_ADC_CRIT   352     // 3.0 V: survival mode, latched until the
-                                // battery is swapped (prevents oscillation
-                                // as the voltage recovers when unloaded)
+#define BATT_ADC_CRIT   352     // 3.0 V: survival mode, latched while on
+                                // (prevents oscillation as the voltage
+                                // recovers when unloaded); cleared with
+                                // the lamp off at BATT_ADC_25 or better
 #define BATT_ADC_25     289     // ~3.65 V: battery-test thresholds
 #define BATT_ADC_50     278     // ~3.80 V  (adc <= threshold -> extra flash)
 #define BATT_ADC_75     267     // ~3.95 V
@@ -164,6 +165,8 @@
 // First level was 48: felt too bright by eye.
 static const uint8_t SIMPLE_FLOOD[] = { 36, 82, 118, 176, 255 };
 #define NB_SIMPLE       (sizeof(SIMPLE_FLOOD) + 1)  // + the spot (1.2 A)
+#define SURVIVAL_DUTY   36      // = SIMPLE_FLOOD[0]: flood duty of every
+                                // simple level once the battery is critical
 #define SIMPLE_SPOT_IDX (NB_SIMPLE - 1)
 
 // Hidden mode: steady red ~10 lm, red spot 100 lm, faint white, blink.
@@ -206,6 +209,9 @@ static __bit    flood_single;           // flood restricted to the RA4 LED
 // 5 presses spread over minutes would eventually turn the lamp on)
 static uint16_t click_window = 0;
 static uint8_t  click_count  = 0;
+static __bit    btn_down;               // debounced button state (1 = pressed);
+                                        // also blocks SLEEP until the release
+                                        // is adopted (see sleep_if_idle)
 
 // --- PWM ------------------------------------------------------------------
 
@@ -252,14 +258,14 @@ static void pwm_init(void)
 
 void __interrupt() isr(void)
 {
-    if (PIE1bits.TMR2IE && PIR1bits.TMR2IF) {
+    // No enable-bit checks (flash): TMR2IE is set once and never cleared,
+    // and IOCAF can only be raised while sleep_if_idle has IOCAN3 armed.
+    if (PIR1bits.TMR2IF) {
         PIR1bits.TMR2IF = 0;
         tick_1ms = true;
     }
-    if (INTCONbits.IOCIE && INTCONbits.IOCIF) {
-        IOCAF = 0;              // wake from SLEEP by the button
-        INTCONbits.IOCIF = 0;
-    }
+    IOCAF = 0;                  // wake from SLEEP by the button. IOCIF is
+                                // read-only: it clears with IOCAF.
 }
 
 // --- Battery ------------------------------------------------------------------
@@ -380,7 +386,15 @@ static uint8_t batt_sample(void)
     uint8_t v4 = B4(adc_read_fvr());
     batt_low = (v4 > B4(BATT_ADC_LOW));
     if (v4 > B4(BATT_ADC_CRIT))
-        batt_crit = 1;          // latched: cleared only by a battery swap
+        batt_crit = 1;          // latched while the lamp is on
+    else if (mode == MODE_OFF && v4 <= B4(BATT_ADC_25))
+        batt_crit = 0;          // Cleared only by a healthy reading taken
+                                // with the lamp OFF (unloaded: a drained
+                                // cell does not rebound to 3.65 V). Covers
+                                // a quick battery swap, which does not
+                                // reset the chip. Never cleared while on:
+                                // survival mode unloads the cell, so it
+                                // would bounce back and oscillate.
 
     // comp = VBAT_nom / VBAT = adc / ADC_NOM (proportional, x64).
     // Division replaced by a multiply with the precomputed reciprocal
@@ -447,6 +461,16 @@ static void lamp_apply(void)
     flood_single = 0;
 
     if (mode == MODE_SIMPLE) {
+#if BATT_CAL
+        // Critical battery: survival mode — every simple level, the spot
+        // included, becomes the lowest flood level (bench-verified visible;
+        // the former cap of duty 9 was below the drive stage's threshold,
+        // and the spot level went fully dark). Uncompensated: comp_duty is
+        // identity for a low duty below nominal.
+        if (batt_crit)
+            duty_tgt[CH_FLOOD] = SURVIVAL_DUTY;
+        else
+#endif
         if (idx_simple == SIMPLE_SPOT_IDX)
             duty_tgt[CH_SPOT] = 200;        // LED2000: not compensated.
                                             // Capped below 100%: at 255 on a
@@ -477,15 +501,12 @@ static void lamp_apply(void)
         if (duty_tgt[CH_SPOT]  > DERATE_DUTY) duty_tgt[CH_SPOT]  = DERATE_DUTY;
     }
 
-    // Critical battery (latched): survival mode — a few lumens only,
-    // like the stock firmware. Turning off/on again remains possible.
-    // Caps = lowest levels of each table (literals: cheaper than an
-    // indexed flash read on this core).
-    if (batt_crit) {
-        if (duty_tgt[CH_FLOOD] > 9)  duty_tgt[CH_FLOOD] = 9;
-        duty_tgt[CH_SPOT] = 0;
-        if (duty_tgt[CH_RED]   > 26) duty_tgt[CH_RED]   = 26;
-    }
+    // Critical battery, hidden mode: the red spot drops to the steady
+    // red level (literal: cheaper than an indexed flash read on this
+    // core). The faint white is already minimal; simple mode is handled
+    // above.
+    if (batt_crit && duty_tgt[CH_RED] > 26)
+        duty_tgt[CH_RED] = 26;
 #endif
 }
 
@@ -515,12 +536,13 @@ static void batt_test_start(void)
 
 static void mode_cache_enter(void)
 {
+#if BATT_CAL
+    batt_test_start();          // first, while still MODE_OFF: the sample
+                                // can clear batt_crit (see batt_sample)
+#endif
     mode = MODE_CACHE;
     idx_cache = 0;
     lamp_apply();
-#if BATT_CAL
-    batt_test_start();
-#endif
 }
 
 #if BATT_CAL
@@ -614,19 +636,18 @@ static uint8_t step_idx(uint8_t i, uint8_t n)
 static void button_update(void)     // called every 1 ms
 {
     static uint8_t  debounce_cnt = 0;
-    static __bit    stable_state;           // debounced state (1 = pressed)
     static uint16_t press_ms     = 0;
     static __bit    long_done;
 
     bool raw = BUTTON_PRESSED();
 
     // Debounce: the state must be stable for DEBOUNCE_MS before adoption
-    if (raw != stable_state) {
+    if (raw != btn_down) {
         if (++debounce_cnt >= DEBOUNCE_MS) {
-            stable_state = raw;
+            btn_down = raw;
             debounce_cnt = 0;
 
-            if (stable_state) {             // press edge
+            if (btn_down) {             // press edge
                 press_ms = 0;
                 long_done = false;
                 if (mode == MODE_OFF)       // lock blip, on press-down: merges
@@ -641,11 +662,13 @@ static void button_update(void)     // called every 1 ms
                     if (click_count >= ON_CLICKS) {
                         click_count = 0;
                         click_window = 0;
-                        mode = MODE_SIMPLE;     // at the last level used
                         test_flashes = 0;       // cut the power-on test short
 #if BATT_CAL
-                        batt_sample();          // fresh compensation
+                        batt_sample();          // fresh compensation; taken
+                                                // while still MODE_OFF so it
+                                                // can clear batt_crit
 #endif
+                        mode = MODE_SIMPLE;     // at the last level used
                         lamp_apply();
                     }
                 } else if (mode == MODE_CACHE) {
@@ -673,7 +696,7 @@ static void button_update(void)     // called every 1 ms
     }
 
     // Long press: turn off when on, hidden mode when off
-    if (stable_state && !long_done) {
+    if (btn_down && !long_done) {
         if (++press_ms >= LONG_PRESS_MS) {
             long_done = true;
             click_count = 0;
@@ -687,14 +710,18 @@ static void button_update(void)     // called every 1 ms
 }
 
 // Lamp off, ramps done, no signaling nor press sequence in progress,
-// button released -> deep sleep.
+// button released -> deep sleep. "Released" means BOTH the raw pin and the
+// debounced state: sleeping on the raw pin alone froze btn_down/press_ms/
+// long_done mid-press when a 0.4-1 s press was released (the chip slept
+// before the 40 ms release debounce), so press time accumulated across
+// sleeps — two short bumps hours apart added up to a long press.
 // Woken by interrupt-on-change (falling edge on RA3).
 static void sleep_if_idle(void)
 {
     if (mode != MODE_OFF || (off_flash | test_flashes) != 0 ||
         click_window > 0 ||
         (duty_cur[CH_FLOOD] | duty_cur[CH_SPOT] | duty_cur[CH_RED]) != 0 ||
-        BUTTON_PRESSED())
+        BUTTON_PRESSED() || btn_down)
         return;
 
 #if SLEEP_ENABLE
@@ -710,8 +737,7 @@ static void sleep_if_idle(void)
 
     WDTCONbits.SWDTEN = 0;      // watchdog off: it would wake us every 2 s
     IOCANbits.IOCAN3 = 1;       // wake on RA3 falling edge
-    IOCAF = 0;
-    INTCONbits.IOCIF = 0;
+    IOCAF = 0;                  // (also clears the read-only IOCIF)
     INTCONbits.IOCIE = 1;
     SLEEP();
     NOP();
