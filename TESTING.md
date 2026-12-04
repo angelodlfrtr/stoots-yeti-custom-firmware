@@ -68,7 +68,7 @@ slow flashes, zero = one short flicker, 1 s between digits.
    (the calibrated build only fits at -Os; it overflows at -O2 and below).
 2. In `main.c`: set `BATT_CAL 1` (and the values from phase 3).
 3. `./build.sh` → verify both variants still fit → flash `yeti_full.hex`.
-4. Verify: battery gauge flashes at power-up; battery test on hidden-mode
+4. Verify: battery gauge flashes at power-up; battery gauge on 3 clicks while on (white drops to the lowest level while it plays, then returns); battery test on hidden-mode
    entry; brightness stays constant as the supply is dialed down from 4.2 V
    to 3.3 V (compensation); survival mode engages below ~3.0 V and stays
    latched until the lamp, turned off, reads ≥ ~3.65 V (or a power cycle).

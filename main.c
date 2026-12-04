@@ -32,7 +32,8 @@
  *           each press blips red ("alive but locked")
  *           long press      -> HIDDEN MODE (preceded by the battery test
  *                              when calibrated: 1 to 4 red flashes)
- *   - on  : short press = next level (cyclic)
+ *   - on  : 1 click = next level (cyclic), 2 clicks = previous level,
+ *           3 clicks = battery gauge (when calibrated)
  *           long press  = turn off (confirmed by a red flash)
  *   - simple mode : 50 lm -> 200 -> 400 -> 800 -> 1400 -> SPOT
  *   - hidden mode : red 10 lm -> red spot 100 lm -> white 10 lm
@@ -127,6 +128,8 @@
 #define BATT_ADC_50     278     // ~3.80 V  (adc <= threshold -> extra flash)
 #define BATT_ADC_75     267     // ~3.95 V
 #define BATT_PERIOD_MS  1000    // measurement period while running
+#define CRIT_SAMPLES    3       // consecutive critical readings (1 per
+                                // period) before survival mode latches
 
 // Thermal protection (when BATT_CAL): the PIC's internal temperature sensor
 // is read at every battery measurement. RELATIVE measurement normalized by
@@ -422,10 +425,17 @@ static uint8_t batt_sample(void)
     if ((uint8_t)(raw - v4 + 1) > 2)    // i.e. |raw - v4| >= 2
         v4 = raw;
 
-    batt_low = (v4 > B4(BATT_ADC_LOW));
-    if (v4 > B4(BATT_ADC_CRIT))
-        batt_crit = 1;          // latched while the lamp is on
-    else if (mode == MODE_OFF && v4 <= B4(BATT_ADC_25))
+    // Survival mode needs CRIT_SAMPLES critical readings in a row (~3 s):
+    // a single glitched sample must not dim the lamp for the rest of the
+    // outing. Any non-critical reading restarts the count.
+    static uint8_t crit_n = 0;
+    if (v4 > B4(BATT_ADC_CRIT)) {
+        if (++crit_n >= CRIT_SAMPLES)
+            batt_crit = 1;      // latched while the lamp is on
+    } else {
+        crit_n = 0;
+    }
+    if (mode == MODE_OFF && v4 <= B4(BATT_ADC_25))
         batt_crit = 0;          // Cleared only by a healthy reading taken
                                 // with the lamp OFF (unloaded: a drained
                                 // cell does not rebound to 3.65 V). Covers
@@ -506,7 +516,10 @@ static void lamp_apply(void)
         // the former cap of duty 9 was below the drive stage's threshold,
         // and the spot level went fully dark). Uncompensated: comp_duty is
         // identity for a low duty below nominal.
-        if (batt_crit)
+        // Same while a battery gauge plays in simple mode (on demand, 3
+        // clicks): the red flashes would drown in a bright beam, and the
+        // lamp never goes dark.
+        if (batt_crit || test_flashes)
             duty_tgt[CH_FLOOD] = SURVIVAL_DUTY;
         else
 #endif
@@ -630,12 +643,14 @@ static void red_signals_update(void)    // called every 1 ms
     }
 
     switch (sig) {
-    case 1:     // battery test: 1 to 4 flashes when entering hidden mode
+    case 1:     // battery test: 1 to 4 flashes (insertion, hidden-mode
+                // entry, or on demand). Full red in simple mode, where
+                // it must show next to the white beam
     case 3:     // blinking red — same cadence, shared code; the test is
                 // discreet like the blips, the blinking red stays full on
                 // (it is a lighting mode)
         pwm_force(CH_RED, (t >= BLINK_MS) ? 0 :
-                  (sig == 1) ? BLIP_DUTY : 255);
+                  (sig == 1 && mode != MODE_SIMPLE) ? BLIP_DUTY : 255);
         if (++t >= 2 * BLINK_MS) {
             t = 0;
             if (sig == 1 && --test_flashes == 0)
@@ -663,7 +678,7 @@ static void red_signals_update(void)    // called every 1 ms
 
 // --- Button -------------------------------------------------------------------
 
-// One level step, cyclic both ways: 1 pending click = up, 2+ = down
+// One level step, cyclic both ways: 1 pending click = up, 2 = down
 // (down = +n-1 then fold back, avoids signed math and modulo)
 static uint8_t step_idx(uint8_t i, uint8_t n)
 {
@@ -710,11 +725,12 @@ static void button_update(void)     // called every 1 ms
                         mode = MODE_SIMPLE;     // at the last level used
                         lamp_apply();
                     }
-                } else if (mode == MODE_CACHE) {
-                    test_flashes = 0;   // a click cuts the battery test short
+                } else {
+                    test_flashes = 0;   // a click cuts a battery test short
                 }
                 // While on, the level change is deferred to the window
-                // expiry below: 1 click = level up, 2+ = level down
+                // expiry below: 1 click = level up, 2 = level down,
+                // 3+ = battery gauge
             }
         }
     } else {
@@ -722,9 +738,17 @@ static void button_update(void)     // called every 1 ms
     }
 
     // Click window expired. While off: unlock sequence aborted. While on:
-    // execute the pending clicks — 1 = level up (cyclic), 2+ = level down.
+    // execute the pending clicks — 1 = level up (cyclic), 2 = level down,
+    // 3 or more = battery gauge on demand (when calibrated): 1 to 4 red
+    // flashes, sampled under the current load, so a bright level reads a
+    // little lower than the same cell at rest.
     if (click_window > 0 && --click_window == 0) {
         if (click_count > 0 && mode != MODE_OFF) {
+#if BATT_CAL
+            if (click_count >= 3)
+                batt_test_start();
+            else
+#endif
             if (mode == MODE_SIMPLE)
                 idx_simple = step_idx(idx_simple, NB_SIMPLE);
             else
