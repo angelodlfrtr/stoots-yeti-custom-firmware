@@ -35,7 +35,7 @@ Battery sensing uses **no pin at all**: the PIC runs directly off the single Li-
 
 - **Constant-brightness regulation**, fitted to bench measurements rather than a 1/VBAT model (this drive stage swallows the head of every PWM pulse, less so as the voltage falls, so the low levels are naturally self-compensating below nominal): below 3.7 V the upper levels get a multiplicative duty boost while low duties are left alone; above 3.7 V all levels get a small additive boost (+4 duty at 4.2 V, tapering to 0) that cancels the fresh-cell dimming. Verified flat at level 1: ~35 mA at 4.2, 3.7 and 3.3 V. The spot is not compensated — the LED2000 regulates its own LED current.
 - **Thermal derating**: if the die temperature rises ~50 °C above the cold reference, white channels are capped at ~40 % duty (25 °C hysteresis). The cold reference is hard-coded per chip after a one-point calibration (`TS_REF_A0/M0`), so screwing a battery onto a hot lamp cannot skew it. Setting both to 0 selects a self-learning fallback instead (the reference converges toward the coldest state ever seen).
-- **Survival mode**: announced by 3 rapid red flashes when it engages, and the battery gauge (3 clicks, or hidden-mode entry) answers with those same rapid flashes while it lasts; below ~3.0 V (three consecutive 1 s readings, so one glitched sample cannot trigger it) every simple-mode level (the spot included) becomes the lowest flood level, and the hidden-mode red spot drops to the steady red — protects unprotected cells from deep discharge while never leaving you in the dark. It stays latched while the lamp is on; it is released when the lamp, turned off, reads a healthy battery (≥ ~3.65 V unloaded), so a quick battery swap or an off/on on a cell that merely sagged under load restores the full levels.
+- **Survival mode**: announced by 3 rapid red flashes when it engages, and the battery gauge (3 clicks, or hidden-mode entry) answers with those same rapid flashes while it lasts; below ~3.0 V (three consecutive 1 s readings, so one glitched sample cannot trigger it) every simple-mode level (the spot included) becomes the lowest flood level, and in hidden mode the red spot and the blinking red both become the steady dim red (no full-power red while it lasts) — protects unprotected cells from deep discharge while never leaving you in the dark. It stays latched while the lamp is on; it is released when the lamp, turned off, reads a healthy battery (≥ ~3.65 V unloaded), so a quick battery swap or an off/on on a cell that merely sagged under load restores the full levels.
 - **Software watchdog** (2 s) while awake: a firmware hang resets the chip instead of freezing the lamp; disabled during sleep to preserve the ~1.3 µA standby draw.
 - **Spot color stability**: the spot runs at 78 % duty, not 100 %. At full duty on a charged cell the LED2000 has no voltage headroom left (dropout): the LED current is resistive-limited and climbs as the junction heats, fading the beam from yellow to grey within seconds. The cap sheds ~20 % power for only ~8 % light and keeps the color stable (bench-verified, reproducible on every spot cycle).
 - All tunables (press counts, timings, level tables, thresholds) are `#define`s / tables at the top of `main.c`.
@@ -87,7 +87,7 @@ Two build variants, controlled by `BATT_CAL` in `main.c` (ships with 1 — the M
 | Variant | Contents | Flash | Required optimization |
 |---------|----------|-------|----------------------|
 | `BATT_CAL 0` | UI + ramps + sleep only | ~80 % | `-O0` OK |
-| `BATT_CAL 1` | + battery test, warning, regulation, thermal derating | ~95.9 % | **`-Os` mandatory** (overflows at `-O2`) |
+| `BATT_CAL 1` | + battery test, warning, regulation, thermal derating | ~97.1 % | **`-Os` mandatory** (overflows at `-O2`) |
 
 The chip has 1024 instruction words and 64 bytes of RAM; the code deliberately avoids division, uses 8-bit duty math and `__bit` booleans to fit.
 
@@ -108,7 +108,7 @@ These values are chip/lamp-specific; for another lamp, see the note at the end o
 ## Possible improvements
 
 Known, deliberately-unfixed imperfections, in rough priority order. The flash
-budget is tight: about **42 words spare** at `-Os`, so anything new must
+budget is tight: about **30 words spare** at `-Os`, so anything new must
 stay small.
 - **Loaded battery-box validation** (TESTING.md phase 5) is still open: the
   low-battery warning onset and the survival-mode latch have been exercised on

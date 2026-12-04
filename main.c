@@ -572,6 +572,10 @@ static void lamp_apply(void)
         } else if (idx_cache != CACHE_BLINK_IDX) {
             duty_tgt[CH_RED] = comp_duty(CACHE_RED[idx_cache]);
         }                                   // blink level: red by sig 3
+#if BATT_CAL
+        else if (batt_crit)                 // ...except in survival mode:
+            duty_tgt[CH_RED] = 26;          // full-power blinking is off,
+#endif                                      // steady dim red instead
     }
 
 #if BATT_CAL
@@ -671,7 +675,11 @@ static void red_signals_update(void)    // called every 1 ms
 
     if (test_flashes > 0)                                   sig = 1;
     else if (off_flash > 0)                                 sig = 2;
-    else if (mode == MODE_CACHE && idx_cache == CACHE_BLINK_IDX) sig = 3;
+    else if (mode == MODE_CACHE && idx_cache == CACHE_BLINK_IDX
+#if BATT_CAL
+             && !batt_crit        // no blinking in survival mode: the
+#endif                           // level becomes the steady dim red
+            )                                               sig = 3;
     else if (mode == MODE_SIMPLE && batt_low)               sig = 4;
     else                                                    sig = 0;
 
