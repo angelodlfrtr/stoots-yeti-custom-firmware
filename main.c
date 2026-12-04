@@ -89,7 +89,7 @@
                                 // before adoption — generous, the switch is
                                 // low quality and bounces a lot)
 #define LONG_PRESS_MS   1000    // long-press duration
-#define CLICK_WINDOW_MS 400     // max delay between presses of a sequence
+#define CLICK_WINDOW_MS 500     // max delay between presses of a sequence
 #define ON_CLICKS       5       // successive presses required to turn on
 #define BLINK_MS        250     // blinking red half-period
 #define OFF_FLASH_MS    150     // duration of the power-off confirmation flash
