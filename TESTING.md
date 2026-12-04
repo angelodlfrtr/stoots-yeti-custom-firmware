@@ -36,11 +36,14 @@ voltage, so even a wrong driver polarity cannot damage anything.
 Lab supply at 3.7 V. Start with the current limit at ~300 mA and raise it
 step by step as you climb the levels (full power needs ~3 A headroom).
 
-1. Step through all levels; note the current drawn at each (the supply's
-   ammeter, or a multimeter in series).
-2. Full wide-angle level should draw roughly 2–2.5 A at 3.7 V (≈ 9 W).
-   Higher → lower `SIMPLE_LVL` max duty or extend compensation below 1.0×.
-3. Tune `SIMPLE_LVL` / `CACHE_LVL` duty values by eye (levels should feel
+1. Step through all levels; note the current drawn at each, read on the
+   supply's own ammeter. Do NOT put a multimeter in series: its burden
+   voltage collapses the direct-driven LED current and the readings come
+   out far too low.
+2. Full wide-angle level should draw roughly 1.5–1.75 A at 3.7 V (≈ 6 W;
+   bench-measured on the reference lamp). Clearly higher → lower the
+   `SIMPLE_FLOOD` max duty or extend compensation below 1.0×.
+3. Tune `SIMPLE_FLOOD` / `CACHE_RED` duty values by eye (levels should feel
    like 50/200/400/800/1400 lm and the manual's hidden levels).
 4. Keep full-power runs short; check the alu block temperature by hand.
 
@@ -75,9 +78,11 @@ slow flashes, zero = one short flicker, 1 s between digits.
 1. Confirm the cell is protected or the box has a protection board (the
    firmware's survival mode caps brightness below ~3.0 V but cannot cut the
    drain to zero while the lamp is on).
-2. Short full-power runs, multimeter in series; check thermal derating kicks
-   in when the block gets seriously hot (cap at ~40 % duty) and releases
-   after cooling.
+2. Short full-power runs; check thermal derating kicks in when the block
+   gets seriously hot (cap at ~40 % duty) and releases after cooling. No
+   multimeter in series (burden voltage, see phase 2): if a current reading
+   is wanted on the pack, use a shunt of 10 mΩ or less or a DC clamp meter,
+   otherwise skip it — the currents are already known from phase 2.
 3. Run the lamp down to the warning (red flash every 2 s) and into survival
    mode (lowest flood level at every simple level incl. the spot, latched while on; released by off/on only once the cell reads ≥ ~3.65 V unloaded) — verify both.
 

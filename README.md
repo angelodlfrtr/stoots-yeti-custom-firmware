@@ -99,7 +99,7 @@ The chip has 1024 instruction words and 64 bytes of RAM; the code deliberately a
 **Calibrated on the author's lamp (July 2026)** — values live in `main.c`:
 
 1. `BATT_ADC_*` thresholds rescaled to the chip's measured FVR (multimeter-read voltages at three points; k = ADC×V = 1055.3 vs 1047.5 theory).
-2. `SIMPLE_LVL` duties re-derived from measured current at 3.7 V (the drive stage swallows short pulses, so current vs duty is strongly sub-linear at low duty) and approved by eye.
+2. `SIMPLE_FLOOD` duties re-derived from measured current at 3.7 V (the drive stage swallows short pulses, so current vs duty is strongly sub-linear at low duty) and approved by eye.
 3. Thermal cold reference hard-coded (`TS_REF_A0/M0 = 84/71`, captured with `calibration.hex` at ~20 °C — no debugger needed).
 
 These values are chip/lamp-specific; for another lamp, see the note at the end of `TESTING.md` (duty tables transfer, thresholds and thermal reference do not — capture that lamp's own `TS_REF_*` with `calibration.hex`; the self-learning fallback no longer fits in flash).
