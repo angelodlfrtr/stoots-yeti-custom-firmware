@@ -27,7 +27,7 @@ Battery sensing uses **no pin at all**: the PIC runs directly off the single Li-
 - **On** (both modes): **1 click = level up, 2 rapid clicks = level down**, cyclic both ways; **3 rapid clicks = battery gauge** (1–4 red flashes, as at battery insertion). The action executes ~0.5 s after the last click (the multi-click window). In simple mode the white drops to the lowest flood level while the gauge plays, so the red flashes show in the beam; the reading is taken under the current load, so a bright level reads slightly lower than the same cell at rest. A click cuts the gauge short. Long press = off, confirmed by a red flash played 2 s after everything goes dark ("really off now").
 - **Simple mode levels**: ~50 → 200 → 400 → 800 → 1400 lm (wide angle) → spot.
 - **Hidden mode levels**: steady red 10 lm → red spot 100 lm → faint white (single wide-angle LED, 15 mA measured → ~12 days on a charge) → blinking red.
-- **Low battery**: periodic red flash (simple mode).
+- **Low battery**: red flash every 2 s (simple mode); every 10 s once in survival mode, so "low" and "critical" are told apart at a glance.
 - All lighting transitions are ramped (~0.25 s full scale, cross-fade between beams); red signaling is intentionally instantaneous and discreet (`BLIP_DUTY`), except the blinking-red level which is a full-power beacon.
 - When off and idle the PIC deep-sleeps (sub-µA), woken by the button.
 
@@ -86,7 +86,7 @@ Two build variants, controlled by `BATT_CAL` in `main.c` (ships with 1 — the M
 | Variant | Contents | Flash | Required optimization |
 |---------|----------|-------|----------------------|
 | `BATT_CAL 0` | UI + ramps + sleep only | ~80 % | `-O0` OK |
-| `BATT_CAL 1` | + battery test, warning, regulation, thermal derating | ~91.7 % | **`-Os` mandatory** (overflows at `-O2`) |
+| `BATT_CAL 1` | + battery test, warning, regulation, thermal derating | ~92.7 % | **`-Os` mandatory** (overflows at `-O2`) |
 
 The chip has 1024 instruction words and 64 bytes of RAM; the code deliberately avoids division, uses 8-bit duty math and `__bit` booleans to fit.
 
@@ -107,7 +107,7 @@ These values are chip/lamp-specific; for another lamp, see the note at the end o
 ## Possible improvements
 
 Known, deliberately-unfixed imperfections, in rough priority order. The flash
-budget is tight: about **85 words spare** at `-Os`, so anything new must
+budget is tight: about **75 words spare** at `-Os`, so anything new must
 stay small.
 - **Loaded battery-box validation** (TESTING.md phase 5) is still open: the
   low-battery warning onset and the survival-mode latch have been exercised on

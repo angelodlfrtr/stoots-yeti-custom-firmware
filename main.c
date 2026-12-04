@@ -39,7 +39,8 @@
  *   - hidden mode : red 10 lm -> red spot 100 lm -> white 10 lm
  *                   -> blinking red
  *   - battery insertion (when calibrated): battery gauge, 1 to 4 red flashes
- *   - low battery (when calibrated): periodic red flash in simple mode
+ *   - low battery (when calibrated): red flash every 2 s in simple mode,
+ *     every 10 s once in survival mode
  *   - critical battery (when calibrated): survival mode, lowest flood level
  *     only, latched until a healthy battery is seen with the lamp off
  *   - off: SLEEP, woken by interrupt-on-change on the button
@@ -92,6 +93,8 @@
 #define CLICK_WINDOW_MS 500     // max delay between presses of a sequence
 #define ON_CLICKS       5       // successive presses required to turn on
 #define BLINK_MS        250     // blinking red half-period
+#define LOWBATT_MS      2000    // low-battery red flash period
+#define LOWBATT_CRIT_MS 10000   // same, once in survival mode
 #define OFF_FLASH_MS    150     // duration of the power-off confirmation flash
 #define OFF_FLASH_DELAY 2000    // dark wait before it: detaches the "I am
                                 // really off" confirmation from the ramp-down
@@ -668,9 +671,15 @@ static void red_signals_update(void)    // called every 1 ms
         pwm_force(CH_RED, (off_flash > 0 && off_flash <= OFF_FLASH_MS)
                               ? BLIP_DUTY : 0);
         break;
-    case 4:     // low battery: 100 ms flash every 2 s
+    case 4:     // low battery: 100 ms flash every 2 s; every 10 s once
+                // in survival mode (the dimmed white already says
+                // "critical" — the slow flash tells it apart from "low")
         pwm_force(CH_RED, (t < 100) ? 75 : 0);
-        if (++t >= 2000)
+#if BATT_CAL
+        if (++t >= (batt_crit ? LOWBATT_CRIT_MS : LOWBATT_MS))
+#else
+        if (++t >= LOWBATT_MS)
+#endif
             t = 0;
         break;
     default:
