@@ -29,7 +29,7 @@ voltage, so even a wrong driver polarity cannot damage anything.
 6. Long press from off → hidden mode: red, red bright, faint white, blinking
    red. Short press cycles, long press turns off.
 7. Leave it off 1 min, press once: the red blip proves it wakes from sleep.
-8. Optional: measure sleep current (µA range in series) — expect < 1 µA.
+8. Optional: measure sleep current (µA range in series) — expect about 1.3–1.4 µA for the whole lamp (the chip alone is typically 0.25–0.4 µA; the rest is the board).
 
 ## Phase 2 — Brightness levels @ realistic voltage
 
