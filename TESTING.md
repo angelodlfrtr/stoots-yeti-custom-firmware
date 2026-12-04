@@ -91,8 +91,13 @@ slow flashes, zero = one short flicker, 1 s between digits.
 - `SIMPLE_FLOOD` / `CACHE_RED` duty tables: board-level property → **reusable**
   as-is on any lamp of the same model.
 - `BATT_ADC_*` thresholds: the measured correction compensates THIS chip's
-  FVR tolerance (±4 %) → on another lamp the theoretical defaults work
-  (±0.15 V accuracy); redo phase 3 (~10 min) for full accuracy.
+  FVR error → on another lamp the theoretical defaults work, within the
+  FVR tolerance. The datasheet (DS40001615C, D003) allows −11 % / +7 %, so
+  in the worst case the 3.0 V survival threshold really trips anywhere
+  from 2.67 V to 3.21 V and the 3.3 V warning from 2.94 V to 3.53 V. Most
+  chips are far closer (the reference lamp measured +0.7 %), but only
+  phase 3 (~10 min) tells which one you have: redo it for a trustworthy
+  gauge, and always on an unprotected cell.
 - `TS_REF_A0/M0`: strictly per-die (uncalibrated temperature indicator) →
   **never transferable**. Capture the lamp's own pair with `calibration.hex`
   (phase 3, step 3 — a few minutes, lamp cold at ~20 °C) and hard-code it.

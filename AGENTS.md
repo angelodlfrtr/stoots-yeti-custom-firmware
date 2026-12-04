@@ -55,6 +55,12 @@ Single 1 ms tick (Timer2 ISR sets a `__bit` flag; main loop runs the tasks): `bu
 
 Bench-calibrated on the owner's lamp (see TESTING.md phases 0–4, all completed): stock firmware backed up (CP was off), `BATT_ADC_*` rescaled to the chip's measured FVR (k = ADC×V = 1055.3 vs 1047.5 theory), `TS_REF_A0/M0 = 84/71` hard-coded (compiles out self-learning), duty tables re-derived from measured current (the drive stage swallows short pulses — current vs duty is strongly sub-linear at low duty; duty ≤ ~10 on the whites is invisible). These values are **chip/lamp-specific**: for another lamp see "Reusing calibration on another lamp" at the end of TESTING.md. Remaining: phase 5 (21700 pack validation — survival mode and loaded low-batt warning onset).
 
+## Bench validation (December 2026, firmware at 982 words, `-Os`)
+
+Verified on the owner's lamp after the December 2026 review fixes: wake from sleep (single blip, no lost presses), the lockout across sleeps (two short presses no longer add up to a long one), long-press on/off cycles, 1/2/3-click handling with the 500 ms window, the on-demand gauge, steady levels 1–2 (the 1 s compensation twitch is gone), the low-battery warning (onset between 3.26 V and 3.22 V: the /4 rounding plus one hysteresis step, not the nominal 3.3 V), survival mode end to end (3-reading filter, 3 rapid flashes, level 1 at ~33 mA, 10 s flash, latch at 3.7 V, release by off/on), and sleep current (1.32 µA whole lamp). Measured along the way: the hidden-mode faint white draws ~2 mA at 2.94 V — barely usable, deliberately left uncompensated as a last-resort level.
+
+**Not yet verified on hardware**: the same-phase battery/temperature sampling (no thermal run at spot/level 4 reported), the compensation sweep as a separate check, and phase 5 on the 21700 pack. The power-on gauge only plays on a real reset: a quick battery swap leaves the chip asleep on the board's capacitance (press the button with the battery out to force one).
+
 Bench facts worth keeping: a series multimeter's burden voltage collapses the direct-driven LED current (measure with the supply's ammeter); MPLAB must **Program**, never Debug (no MCLR, debug lines are the button and red LED); "Supported Debug Header" must be None; the PICkit 5 needed its own firmware update before it would recognize the 12F1501's device ID (0x2CC0).
 
 ## MPLAB project-file gotchas

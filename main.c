@@ -114,8 +114,9 @@
 
 // Battery thresholds: ADC reading of the FVR (1.024 V) with VDD as reference.
 // Formula: ADC = 1023 x 1.024 / VBAT -> the reading RISES as VBAT drops.
-// Defaults computed from the formula (FVR is +/-4%; refine by comparing the
-// actual reading at a known voltage). BATT_CAL 0 disables the battery test,
+// Defaults computed from the formula (FVR is -11/+7% worst case per the
+// datasheet; refine by comparing the actual reading at a known voltage).
+// BATT_CAL 0 disables the battery test,
 // the low-battery warning and the compensation.
 // WARNING: BATT_CAL 1 only fits at -Os (size optimization, ~90 % of flash);
 // it overflows at -O2 and below. Set the MPLAB project to level "s".
