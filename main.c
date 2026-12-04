@@ -295,8 +295,33 @@ static uint8_t ts_a0 = 0;       // cold thermal reference (0 = not taken yet)
 static uint8_t ts_m0 = 0;
 #endif
 
+// Every conversion is phase-locked to the PWM period: it starts exactly
+// when TMR2 == ADC_PHASE (~680 us in). The 1 ms tick IS the period start,
+// so sampling right away would always land ~100 us in — inside the flood
+// ON pulse, reading VDD at its most sagged (PPK2-seen: comp turns
+// pessimistic, runaway on soft supplies). At 170 the levels 1-3 pulses
+// are over; level 4 and the spot (duty >= 176) are still ON, level 5
+// always.
+//
+// The point of doing it HERE, for all conversions: the battery and the
+// temperature readings must see the SAME load state, because temp_check
+// compares them as a ratio so that VDD cancels out. They used to be taken
+// ~250 us apart in one period: at level 4 and the spot the battery read
+// landed in the ON pulse and the temperature read after it, so the sag
+// read as a hotter die (5 % sag ~ +20 degC -> early derating).
+//
+// "==" and not ">=" on purpose: a conversion ends past ADC_PHASE, so the
+// next one waits for the following period. One measurement = 3 conversions
+// (throwaway, battery, temperature) = 3 periods, all at the same phase.
+// Costs two skipped 1 ms ticks per second (0.2 % timing drift). The loop
+// cannot miss the match: TMR2 advances every 16 instruction cycles, and
+// the only interrupt fires at the period rollover.
+#define ADC_PHASE       170
+
 static uint16_t adc_convert(void)
 {
+    while (TMR2 != ADC_PHASE)
+        ;
     ADCON0bits.GO_nDONE = 1;    // ~25 us conversion, blocking
     while (ADCON0bits.GO_nDONE)
         ;
@@ -314,16 +339,6 @@ static uint16_t adc_read_fvr(void)
                                 // cold FVR enable reads low (reference not
                                 // fully settled) — bench-seen as the power-on
                                 // gauge flashing 4 on a 3.8 V battery
-    while (TMR2 < 170)          // Wait for the PWM off-window. The 1 ms tick
-        ;                       // IS the PWM period start, so sampling right
-                                // away would always land ~100 us in — inside
-                                // the flood ON pulse, reading VDD at its most
-                                // sagged (PPK2-seen: comp turns pessimistic,
-                                // runaway on soft supplies). At 170 (~680 us)
-                                // the levels 1-3 pulses are over; 4-5 are
-                                // near-DC so phase no longer matters. The
-                                // temp read that follows still fits in the
-                                // period (~200 us acq + conversion < 1024 us)
     v = adc_convert();
     FVRCON = 0;                 // FVR off (otherwise ~20 uA permanently)
     return v;
@@ -336,7 +351,9 @@ static uint16_t adc_read_temp(void)
                                 // high range needs VDD >= 3.6 V (DS table
                                 // 14-1) and the battery goes below that
     ADCON0 = 0b01110101;        // channel 11101 = temperature indicator
-    __delay_us(200);            // required acquisition time (DS 14.4)
+    __delay_us(200);            // required acquisition time (DS 14.4);
+                                // adc_convert then waits for ADC_PHASE of
+                                // the next period
     v = adc_convert();
     ADCON0 = 0b01111101;        // back to the FVR channel
     FVRCON = 0;
