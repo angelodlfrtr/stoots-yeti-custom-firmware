@@ -83,7 +83,7 @@ slow flashes, zero = one short flicker, 1 s between digits.
    multimeter in series (burden voltage, see phase 2): if a current reading
    is wanted on the pack, use a shunt of 10 mΩ or less or a DC clamp meter,
    otherwise skip it — the currents are already known from phase 2.
-3. Run the lamp down to the warning (red flash every 2 s; every 10 s in survival mode) and into survival
+3. Run the lamp down to the warning (red flash every 2 s; every 10 s in survival mode) and into survival, which is announced by 3 rapid red flashes;
    mode (lowest flood level at every simple level incl. the spot, latched while on; released by off/on only once the cell reads ≥ ~3.65 V unloaded) — verify both.
 
 ## Reusing calibration on another lamp

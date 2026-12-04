@@ -41,7 +41,8 @@
  *   - battery insertion (when calibrated): battery gauge, 1 to 4 red flashes
  *   - low battery (when calibrated): red flash every 2 s in simple mode,
  *     every 10 s once in survival mode
- *   - critical battery (when calibrated): survival mode, lowest flood level
+ *   - critical battery (when calibrated): 3 rapid red flashes, then survival
+ *     mode, lowest flood level
  *     only, latched until a healthy battery is seen with the lamp off
  *   - off: SLEEP, woken by interrupt-on-change on the button
  *   - software watchdog (2 s) while awake: a hang resets instead of freezing
@@ -93,6 +94,8 @@
 #define CLICK_WINDOW_MS 500     // max delay between presses of a sequence
 #define ON_CLICKS       5       // successive presses required to turn on
 #define BLINK_MS        250     // blinking red half-period
+#define ALERT_MS        70      // survival-mode alert: half-period of its
+                                // 3 rapid red flashes
 #define LOWBATT_MS      2000    // low-battery red flash period
 #define LOWBATT_CRIT_MS 10000   // same, once in survival mode
 #define OFF_FLASH_MS    150     // duration of the power-off confirmation flash
@@ -191,6 +194,11 @@ static const uint8_t CACHE_RED[] = { 26, 255 };
                                 // (PPK2) -> ~12 days on the 4900 mAh 21700
 #define CACHE_WHITE_DUTY 12     // dialed by eye ON BATTERY: 2 and 5 showed
                                 // pitch black (LED/driver threshold)
+                                // Not compensated, so it fades with the
+                                // battery: ~2 mA at 2.94 V (bench, 2026-12),
+                                // barely usable but still light — a last-
+                                // resort level that lasts days on a nearly
+                                // empty cell. Deliberately left that way.
 #define CACHE_BLINK_IDX 3       // blinking red (driven by red_signals_update)
 
 // --- Global state -------------------------------------------------------------
@@ -296,6 +304,8 @@ static uint8_t comp_add = 0;    // additive duty correction above nominal
 
 static __bit too_hot;           // thermal protection engaged
 static __bit batt_crit;         // survival mode engaged (latched)
+static __bit crit_alert;        // the flashes being played are the survival-
+                                // mode alert (rapid), not a battery gauge
 #if !TS_REF_M0
 static uint8_t ts_a0 = 0;       // cold thermal reference (0 = not taken yet)
 static uint8_t ts_m0 = 0;
@@ -434,11 +444,14 @@ static uint8_t batt_sample(void)
     // a single glitched sample must not dim the lamp for the rest of the
     // outing. Any non-critical reading restarts the count.
     static uint8_t crit_n = 0;
-    if (v4 > B4(BATT_ADC_CRIT)) {
-        if (++crit_n >= CRIT_SAMPLES)
-            batt_crit = 1;      // latched while the lamp is on
-    } else {
+    if (v4 <= B4(BATT_ADC_CRIT)) {
         crit_n = 0;
+    } else if (!batt_crit && ++crit_n >= CRIT_SAMPLES) {
+        batt_crit = 1;          // latched while the lamp is on
+        if (mode != MODE_OFF) { // announce it: 3 rapid red flashes
+            crit_alert = 1;
+            test_flashes = 3;
+        }
     }
     if (mode == MODE_OFF && v4 <= B4(BATT_ADC_25))
         batt_crit = 0;          // Cleared only by a healthy reading taken
@@ -580,14 +593,22 @@ static void lamp_off(void)
 #if BATT_CAL
 // Battery test: 1 to 4 red flashes depending on charge (cf. manual).
 // Low reading = high voltage = charged battery -> more flashes.
-// Played when entering hidden mode and at battery insertion (POR).
+// Played at battery insertion (POR), when entering hidden mode and on
+// demand (3 clicks while on). In survival mode the answer is the alert
+// instead — 3 rapid flashes: a single slow flash would read as an
+// ordinary "under 25 %", and rapid flashes always mean survival mode.
 static void batt_test_start(void)
 {
     uint8_t v4 = batt_sample();
+    crit_alert = 0;             // a gauge, at the normal cadence
     test_flashes = 1;
     if (v4 <= B4(BATT_ADC_25)) test_flashes++;
     if (v4 <= B4(BATT_ADC_50)) test_flashes++;
     if (v4 <= B4(BATT_ADC_75)) test_flashes++;
+    if (batt_crit) {
+        crit_alert = 1;
+        test_flashes = 3;
+    }
 }
 #endif
 
@@ -628,7 +649,8 @@ static void ramp_update(void)   // called every 1 ms: ~255 ms full-scale ramp
 }
 
 // Red LED signaling, takes priority over the ramp:
-// battery test, power-off flash, blinking red, low-battery warning.
+// battery test, survival-mode alert, power-off flash, blinking red,
+// low-battery warning.
 // The counter t is reset whenever the active signal changes.
 static void red_signals_update(void)    // called every 1 ms
 {
@@ -650,18 +672,30 @@ static void red_signals_update(void)    // called every 1 ms
     switch (sig) {
     case 1:     // battery test: 1 to 4 flashes (insertion, hidden-mode
                 // entry, or on demand). Full red in simple mode, where
-                // it must show next to the white beam
-    case 3:     // blinking red — same cadence, shared code; the test is
+                // it must show next to the white beam. The survival-mode
+                // alert (crit_alert) rides the same code with 3 flashes
+                // at a rapid cadence, unlike any other signal.
+    case 3: {   // blinking red — same cadence, shared code; the test is
                 // discreet like the blips, the blinking red stays full on
                 // (it is a lighting mode)
-        pwm_force(CH_RED, (t >= BLINK_MS) ? 0 :
+        uint8_t half = BLINK_MS;
+#if BATT_CAL
+        if (sig == 1 && crit_alert)
+            half = ALERT_MS;
+#endif
+        pwm_force(CH_RED, (t >= half) ? 0 :
                   (sig == 1 && mode != MODE_SIMPLE) ? BLIP_DUTY : 255);
-        if (++t >= 2 * BLINK_MS) {
+        if (++t >= (uint16_t)(half << 1)) {
             t = 0;
-            if (sig == 1 && --test_flashes == 0)
-                lamp_apply();   // test done: apply hidden-mode level
+            if (sig == 1 && --test_flashes == 0) {
+#if BATT_CAL
+                crit_alert = 0;
+#endif
+                lamp_apply();   // done: back to the level's own red
+            }
         }
         break;
+    }
     case 2:     // lock blip / power-off confirmation. Dark while the
                 // countdown exceeds OFF_FLASH_MS (the off-wait; forcing 0
                 // also clears a stale forced duty, e.g. arriving from the
