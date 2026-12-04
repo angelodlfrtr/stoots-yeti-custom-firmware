@@ -20,12 +20,12 @@ There are no tests; verification = clean compile with no warnings + the memory s
 
 ## Hard resource constraints
 
-1024 words flash, 64 bytes RAM. The full build sits at ~99.8% flash / ~88% RAM. Existing code deliberately uses:
+1024 words flash, 64 bytes RAM. The full build sits at ~99.9% flash / ~88% RAM. Existing code deliberately uses:
 - 8-bit duty values (written to `PWMxDCH` only), never 16-bit
 - no division or modulo (XC8's div library alone overflows the flash) — reciprocal multiplies with compile-time constants (`COMP_K`), cross-multiplication instead of ratios (`temp_check`), compare-and-reset instead of `%`
 - `__bit` for global/static booleans (packed 8 per byte; **not allowed** for non-static locals)
 
-Any new feature must displace something or fit in the 2 spare words.
+Any new feature must displace something or fit in the 1 spare word.
 
 ## Hardware facts (measured/derived, do not "fix" without evidence)
 
@@ -45,7 +45,7 @@ Any new feature must displace something or fit in the 2 spare words.
 
 ## Architecture of main.c
 
-Single 1 ms tick (Timer2 ISR sets a `__bit` flag; main loop runs the tasks): `button_update` → `batt_update` (if `BATT_CAL`) → `red_signals_update` → `ramp_update`. When off and fully idle, `sleep_if_idle()` puts the PIC in SLEEP with interrupt-on-change wake on RA3 — sleep is **blocked while a click sequence is pending** (`click_window > 0`), otherwise the frozen timer would let clicks accumulate across hours and defeat the 5-click lockout — and, for the same reason, **until the debounced button state (`btn_down`) is released**, not just the raw pin (otherwise `press_ms` freezes mid-press and short presses add up to a long one across sleeps). Two hard-won sleep rules (bench-verified, do not undo): after every wake, `click_window` is reloaded as an **awake-hold** — without it the loop re-arms SLEEP within µs and RA3 contact bounce ping-pongs the chip in/out of sleep, losing presses; and `sleep_if_idle` waits one tick before SLEEP so the last PWM duty write crosses the **double-buffered** PWM registers (latched on Timer2 rollover) — sleeping earlier freezes Timer2 with the previous duty active and an LED stuck on.
+Single 1 ms tick (Timer2 ISR sets a `__bit` flag; main loop runs the tasks): `button_update` → `batt_update` (if `BATT_CAL`) → `red_signals_update` → `ramp_update`. When off and fully idle, `sleep_if_idle()` puts the PIC in SLEEP with interrupt-on-change wake on RA3 — sleep is **blocked while a click sequence is pending** (`click_window > 0`), otherwise the frozen timer would let clicks accumulate across hours and defeat the 5-click lockout — and, for the same reason, **until the debounced button state (`btn_down`) is released**, not just the raw pin (otherwise `press_ms` freezes mid-press and short presses add up to a long one across sleeps). Two hard-won sleep rules (bench-verified, do not undo): after every wake, `click_window` is reloaded as an **awake-hold** — without it the loop re-arms SLEEP within µs and RA3 contact bounce ping-pongs the chip in/out of sleep, losing presses; and `sleep_if_idle` waits one tick before SLEEP so the last PWM duty write crosses the **double-buffered** PWM registers (latched on Timer2 rollover) — sleeping earlier freezes Timer2 with the previous duty active and an LED stuck on. Sleep entry itself runs with **GIE off** (arm IOC, clear `IOCAF`, re-read the pin, then SLEEP): the IOC flag is only a wake-up source and never vectors to the ISR, so a press landing during entry cannot be lost.
 
 - All brightness changes go through `duty_tgt[]` and are ramped by `ramp_update` (1 duty step/ms, cross-fades included). Red **signaling** (blink, battery-test flashes, off-confirmation, low-batt warning) intentionally bypasses the ramp via `pwm_force`; `red_signals_update` arbitrates those by priority and resets its shared timer on signal change.
 - Levels are tables (`SIMPLE_LVL`, `CACHE_LVL`); the spot is just the last "simple" level, the blinking red is the last "caché" level (`CACHE_BLINK_IDX`).

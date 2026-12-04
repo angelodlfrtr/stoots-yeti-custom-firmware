@@ -258,14 +258,13 @@ static void pwm_init(void)
 
 void __interrupt() isr(void)
 {
-    // No enable-bit checks (flash): TMR2IE is set once and never cleared,
-    // and IOCAF can only be raised while sleep_if_idle has IOCAN3 armed.
+    // Timer2 tick only. No enable-bit check (flash): TMR2IE is set once and
+    // never cleared. The button's interrupt-on-change never vectors here:
+    // sleep_if_idle arms it with GIE off, as a pure wake-up source.
     if (PIR1bits.TMR2IF) {
         PIR1bits.TMR2IF = 0;
         tick_1ms = true;
     }
-    IOCAF = 0;                  // wake from SLEEP by the button. IOCIF is
-                                // read-only: it clears with IOCAF.
 }
 
 // --- Battery ------------------------------------------------------------------
@@ -737,12 +736,22 @@ static void sleep_if_idle(void)
 
     WDTCONbits.SWDTEN = 0;      // watchdog off: it would wake us every 2 s
     IOCANbits.IOCAN3 = 1;       // wake on RA3 falling edge
+    // Race-free sleep entry. With GIE off the IOC flag is never consumed
+    // by the ISR; a flag raised with IOCIE set makes SLEEP fall through
+    // (or wakes it) and execution simply continues. Sequence: arm, clear
+    // the flag, THEN re-read the pin — a press during the tick wait above
+    // made its falling edge before the arming and would never wake us
+    // (chip asleep with the button held, press lost); a press after the
+    // clear sets the flag, so SLEEP cannot swallow it.
+    INTCONbits.GIE = 0;
     IOCAF = 0;                  // (also clears the read-only IOCIF)
     INTCONbits.IOCIE = 1;
-    SLEEP();
-    NOP();
+    if (!BUTTON_PRESSED())
+        SLEEP();                // (no NOP needed after it: with GIE off
+                                // nothing vectors on wake)
     INTCONbits.IOCIE = 0;       // back awake: TMR2 tick mode again
-    IOCANbits.IOCAN3 = 0;
+    IOCANbits.IOCAN3 = 0;       // (a leftover IOCAF is harmless: cleared
+    INTCONbits.GIE = 1;         // before the next arming)
     WDTCONbits.SWDTEN = 1;      // watchdog re-armed
     // Awake-hold after the wake, load-bearing: without it the loop re-arms
     // SLEEP within microseconds, a bouncing RA3 reads "released" and the
